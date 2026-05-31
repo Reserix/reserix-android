@@ -25,9 +25,11 @@ import com.athenialabs.reserix.ui.theme.TextSecondaryDark
 
 @Composable
 fun RegisterScreen(
-    onRegisterSuccess: (String) -> Unit,
+    onRegisterSuccess: (username: String, email: String, password: String) -> Unit,
     onLoginClick: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    isSubmitting: Boolean = false,
+    errorMessage: String? = null
 ) {
     var username by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
@@ -49,6 +51,10 @@ fun RegisterScreen(
             )
 
             AuthCard {
+                if (!errorMessage.isNullOrBlank()) {
+                    AuthErrorBanner(message = errorMessage)
+                }
+
                 AuthTextField(
                     value = username,
                     onValueChange = { username = it },
@@ -85,13 +91,13 @@ fun RegisterScreen(
                 PasswordStrengthMeter(password = password)
 
                 AuthPrimaryAction(
-                    text = "Create Account",
-                    enabled = canSubmit,
+                    text = if (isSubmitting) "Creating Account..." else "Create Account",
+                    enabled = canSubmit && !isSubmitting,
                     icon = Icons.Rounded.PersonAdd,
                     onClick = {
                         submitAttempted = true
                         if (canSubmit) {
-                            onRegisterSuccess(username.trim())
+                            onRegisterSuccess(username.trim(), email, password)
                         }
                     }
                 )
@@ -99,14 +105,14 @@ fun RegisterScreen(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Mock account creation only",
+                    text = "API account creation",
                     color = PrimaryBlue,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.ExtraBold
                 )
 
                 Text(
-                    text = "The account is kept only in memory for now. Token storage and backend validation come after the UI is finished.",
+                    text = "Registration now calls the configured Reserix API and persists the returned session token when available.",
                     color = TextSecondaryDark,
                     style = MaterialTheme.typography.bodySmall
                 )

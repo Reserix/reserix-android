@@ -49,6 +49,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.athenialabs.reserix.core.design.EmptyView
+import com.athenialabs.reserix.core.design.ErrorView
+import com.athenialabs.reserix.core.design.LoadingView
 import com.athenialabs.reserix.core.design.LiveDot
 import com.athenialabs.reserix.domain.model.Movie
 import com.athenialabs.reserix.ui.movies.component.MoviePosterCard
@@ -67,6 +69,10 @@ import java.util.Locale
 @Composable
 fun MoviesScreen(
     movies: List<Movie>,
+    isLoading: Boolean = false,
+    isRefreshing: Boolean = false,
+    errorMessage: String? = null,
+    onRetry: () -> Unit = {},
     onMovieClick: (Long) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
@@ -75,6 +81,23 @@ fun MoviesScreen(
 
     val genres = remember(movies) {
         listOf("All") + movies.map { it.genre }.distinct().sorted()
+    }
+
+    if (movies.isEmpty() && isLoading) {
+        MoviesStateShell {
+            LoadingView(message = "Loading movies...")
+        }
+        return
+    }
+
+    if (movies.isEmpty() && errorMessage != null) {
+        MoviesStateShell {
+            ErrorView(
+                message = errorMessage,
+                onRetry = onRetry
+            )
+        }
+        return
     }
 
     val filteredMovies = remember(movies, query, selectedGenre, selectedSort) {
@@ -129,6 +152,12 @@ fun MoviesScreen(
                     visibleMovies = filteredMovies.size,
                     topRated = movies.maxByOrNull { it.rating }
                 )
+            }
+
+            if (isRefreshing) {
+                item(span = { GridItemSpan(2) }) {
+                    RefreshNotice(text = "Updating movies...")
+                }
             }
 
             item(span = { GridItemSpan(2) }) {
@@ -203,6 +232,47 @@ fun MoviesScreen(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MoviesStateShell(
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BackgroundDark)
+            .padding(16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun RefreshNotice(
+    text: String
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = SurfaceMutedDark.copy(alpha = 0.84f),
+        border = BorderStroke(1.dp, BorderDark)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            LiveDot()
+            Text(
+                text = text,
+                color = TextMutedDark,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }

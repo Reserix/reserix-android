@@ -25,9 +25,11 @@ import com.athenialabs.reserix.ui.theme.TextSecondaryDark
 
 @Composable
 fun LoginScreen(
-    onLoginSuccess: (String) -> Unit,
+    onLoginSuccess: (email: String, password: String) -> Unit,
     onRegisterClick: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    isSubmitting: Boolean = false,
+    errorMessage: String? = null
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -47,6 +49,10 @@ fun LoginScreen(
             )
 
             AuthCard {
+                if (!errorMessage.isNullOrBlank()) {
+                    AuthErrorBanner(message = errorMessage)
+                }
+
                 AuthTextField(
                     value = email,
                     onValueChange = { email = it.trim() },
@@ -71,31 +77,31 @@ fun LoginScreen(
                 )
 
                 AuthPrimaryAction(
-                    text = "Sign In",
-                    enabled = canSubmit,
+                    text = if (isSubmitting) "Signing In..." else "Sign In",
+                    enabled = canSubmit && !isSubmitting,
                     icon = Icons.Rounded.Login,
                     onClick = {
                         submitAttempted = true
                         if (canSubmit) {
-                            onLoginSuccess(email)
+                            onLoginSuccess(email, password)
                         }
                     }
                 )
             }
 
-            AuthDivider(text = "QUICK DEMO")
+            AuthDivider(text = "DEVELOPMENT")
 
             DemoAccountButton(
                 label = "Continue as User",
-                description = "Book seats and manage your mock tickets",
+                description = "Use local fallback while API integration is being tested",
                 accent = PrimaryBlue,
-                onClick = { onLoginSuccess("demo.user@reserix.app") }
+                onClick = { onLoginSuccess("demo.user@reserix.app", "demo1234") }
             )
 
             Spacer(modifier = androidx.compose.ui.Modifier.height(2.dp))
 
             Text(
-                text = "User flow only. Admin and management screens are intentionally excluded.",
+                text = "API mode is enabled. If the server rejects login, the message will appear above.",
                 color = TextSecondaryDark,
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Medium

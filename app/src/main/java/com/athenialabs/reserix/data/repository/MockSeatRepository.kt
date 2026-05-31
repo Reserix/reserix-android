@@ -1,7 +1,6 @@
 package com.athenialabs.reserix.data.repository
 
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.snapshots.SnapshotStateList
 import com.athenialabs.reserix.domain.model.Seat
 import com.athenialabs.reserix.domain.model.SeatStatus
 import com.athenialabs.reserix.domain.model.SeatType
@@ -10,11 +9,17 @@ import javax.inject.Inject
 
 class MockSeatRepository @Inject constructor() : SeatRepository {
 
-    private val seatMaps = mutableMapOf<Long, SnapshotStateList<Seat>>()
+    private val seatMaps = mutableMapOf<Long, MutableList<Seat>>()
 
     override fun getSeats(
         screeningId: Long
-    ): SnapshotStateList<Seat> {
+    ): List<Seat> {
+        return getMutableSeats(screeningId)
+    }
+
+    private fun getMutableSeats(
+        screeningId: Long
+    ): MutableList<Seat> {
         return seatMaps.getOrPut(screeningId) {
             mutableStateListOf<Seat>().apply {
                 addAll(createSeatsForScreening(screeningId))
@@ -27,7 +32,7 @@ class MockSeatRepository @Inject constructor() : SeatRepository {
         seatLabels: List<String>,
         status: SeatStatus
     ) {
-        val seats = getSeats(screeningId)
+        val seats = getMutableSeats(screeningId)
 
         seatLabels.forEach { label ->
             val normalizedLabel = label.trim()

@@ -50,6 +50,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.athenialabs.reserix.core.design.ErrorView
+import com.athenialabs.reserix.core.design.LoadingView
 import com.athenialabs.reserix.core.design.ReserixPrimaryButton
 import com.athenialabs.reserix.domain.model.Movie
 import com.athenialabs.reserix.ui.theme.AccentPurple
@@ -66,12 +68,32 @@ import com.athenialabs.reserix.ui.theme.TextSecondaryDark
 @Composable
 fun HomeScreen(
     movies: List<Movie>,
+    isLoading: Boolean = false,
+    errorMessage: String? = null,
+    onRetry: () -> Unit = {},
     onBrowseMovies: () -> Unit = {},
     onMovieClick: (Long) -> Unit = {},
     onReservationsClick: () -> Unit = {}
 ) {
     val featuredMovie = movies.maxByOrNull { it.rating }
     val nowShowing = movies.take(6)
+
+    if (movies.isEmpty() && isLoading) {
+        HomeStateShell {
+            LoadingView(message = "Loading movies...")
+        }
+        return
+    }
+
+    if (movies.isEmpty() && errorMessage != null) {
+        HomeStateShell {
+            ErrorView(
+                message = errorMessage,
+                onRetry = onRetry
+            )
+        }
+        return
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -145,6 +167,21 @@ fun HomeScreen(
                 onClick = onBrowseMovies
             )
         }
+    }
+}
+
+@Composable
+private fun HomeStateShell(
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        content()
     }
 }
 

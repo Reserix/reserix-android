@@ -4,47 +4,118 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.athenialabs.reserix.data.remote.core.ApiException
+import com.athenialabs.reserix.domain.model.UserRole
+import com.athenialabs.reserix.domain.repository.AuthRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
-class AuthViewModel @Inject constructor() : ViewModel() {
+class AuthViewModel @Inject constructor(
+    private val authRepository: AuthRepository
+) : ViewModel() {
 
-    var isSignedIn by mutableStateOf(false)
+    private var currentUser by mutableStateOf(authRepository.currentUser())
+
+    var isBusy by mutableStateOf(false)
         private set
 
-    var username by mutableStateOf("Guest User")
+    var errorMessage by mutableStateOf<String?>(null)
         private set
 
-    var role by mutableStateOf("GUEST")
-        private set
+    val isSignedIn: Boolean
+        get() = currentUser.role == UserRole.USER
 
-    fun signIn(email: String) {
-        isSignedIn = true
-        role = "USER"
-        username = email
-            .substringBefore("@")
-            .replace(".", " ")
-            .replace("_", " ")
-            .split(" ")
-            .filter { it.isNotBlank() }
-            .joinToString(" ") { word ->
-                word.replaceFirstChar { char -> char.uppercase() }
+    val username: String
+        get() = currentUser.username
+
+    val role: String
+        get() = currentUser.role.name
+
+    fun signIn(
+        email: String,
+        password: String,
+        onSuccess: () -> Unit
+    ) {
+        if (isBusy) return
+
+        errorMessage = null
+        isBusy = true
+
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    authRepository.signIn(
+                        email = email,
+                        password = password
+                    )
+                }
             }
-            .ifBlank { "Reserix User" }
-    }
 
-    fun register(username: String) {
-        isSignedIn = true
-        role = "USER"
-        this.username = username.ifBlank {
-            "Reserix User"
+            result.onSuccess { user ->
+                currentUser = user
+                errorMessage = null
+                onSuccess()
+            }.onFailure { throwable ->
+                errorMessage = throwable.toUserMessage()
+            }
+
+            isBusy = false
         }
     }
 
+    fun register(
+        username: String,
+        email: String,
+        password: String,
+        onSuccess: () -> Unit
+    ) {
+        if (isBusy) return
+
+        errorMessage = null
+        isBusy = true
+
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    authRepository.register(
+                        username = username,
+                        email = email,
+                        password = password
+                    )
+                }
+            }
+
+            result.onSuccess { user ->
+                currentUser = user
+                errorMessage = null
+                onSuccess()
+            }.onFailure { throwable ->
+                errorMessage = throwable.toUserMessage()
+            }
+
+            isBusy = false
+        }
+    }
+
+    fun clearError() {
+        errorMessage = null
+    }
+
     fun signOut() {
-        isSignedIn = false
-        username = "Guest User"
-        role = "GUEST"
+        currentUser = authRepository.signOut()
+        errorMessage = null
+    }
+
+    private fun Throwable.toUserMessage(): String {
+        return when (this) {
+            is ApiException -> message
+            else -> message?.takeIf { it.isNotBlank() }
+                ?: "Unable to connect to Reserix API. Please try again."
+        }
     }
 }

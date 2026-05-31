@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
@@ -56,7 +57,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.athenialabs.reserix.core.design.EmptyView
+import com.athenialabs.reserix.core.design.ErrorView
 import com.athenialabs.reserix.core.design.LiveDot
+import com.athenialabs.reserix.core.design.LoadingView
 import com.athenialabs.reserix.core.storage.AppPreferences
 import com.athenialabs.reserix.ui.auth.AuthViewModel
 import com.athenialabs.reserix.ui.auth.LoginScreen
@@ -100,6 +104,9 @@ fun MainScreen(
     val reservationViewModel: ReservationViewModel = hiltViewModel()
     val movieViewModel: MovieViewModel = hiltViewModel()
     val authViewModel: AuthViewModel = hiltViewModel()
+
+    val movieUiState = movieViewModel.uiState
+    val reservationUiState = reservationViewModel.uiState
 
     fun continuePendingReservationIfExists(
         fallbackRoute: String
@@ -302,8 +309,15 @@ fun MainScreen(
             }
 
             composable(Route.Home.route) {
+                LaunchedEffect(Unit) {
+                    movieViewModel.requestMoviesIfNeeded()
+                }
+
                 HomeScreen(
-                    movies = movieViewModel.getMovies(),
+                    movies = movieUiState.movies,
+                    isLoading = movieUiState.isInitialLoading,
+                    errorMessage = movieUiState.errorMessage,
+                    onRetry = { movieViewModel.refreshMovies() },
                     onBrowseMovies = {
                         navigateToTopLevel(Route.Movies)
                     },
@@ -317,8 +331,16 @@ fun MainScreen(
             }
 
             composable(Route.Movies.route) {
+                LaunchedEffect(Unit) {
+                    movieViewModel.requestMoviesIfNeeded()
+                }
+
                 MoviesScreen(
-                    movies = movieViewModel.getMovies(),
+                    movies = movieUiState.movies,
+                    isLoading = movieUiState.isInitialLoading,
+                    isRefreshing = movieUiState.isRefreshing,
+                    errorMessage = movieUiState.errorMessage,
+                    onRetry = { movieViewModel.refreshMovies() },
                     onMovieClick = { movieId ->
                         navController.navigate(Route.MovieDetail.create(movieId))
                     }
@@ -331,8 +353,17 @@ fun MainScreen(
                     ?.toLongOrNull()
                     ?: return@composable
 
+                LaunchedEffect(movieId) {
+                    movieViewModel.requestMovie(movieId)
+                    movieViewModel.requestScreeningsByMovieId(movieId)
+                }
+
                 val movie = movieViewModel.getMovieById(movieId)
-                    ?: return@composable
+
+                if (movie == null) {
+                    PageLoading(message = "Loading movie details...")
+                    return@composable
+                }
 
                 val screenings = movieViewModel.getScreeningsByMovieId(movieId)
 
@@ -351,16 +382,46 @@ fun MainScreen(
                     ?.toLongOrNull()
                     ?: return@composable
 
-                val screening = movieViewModel.getScreeningById(screeningId)
-                    ?: return@composable
+                LaunchedEffect(screeningId) {
+                    movieViewModel.requestScreeningById(screeningId)
+                    reservationViewModel.requestSeats(screeningId)
+                }
 
-                val movie = movieViewModel.getMovieById(screening.movieId)
-                    ?: return@composable
+                val screening = movieViewModel.getScreeningById(screeningId)
+                val movie = screening?.let { movieViewModel.getMovieById(it.movieId) }
+                val seats = reservationViewModel.getSeats(screeningId)
+                val seatError = reservationViewModel.getSeatError(screeningId)
+
+                when {
+                    screening == null || movie == null || seats.isEmpty() && reservationViewModel.isSeatLoading(screeningId) -> {
+                        PageLoading(message = "Loading seats...")
+                        return@composable
+                    }
+
+                    seats.isEmpty() && seatError != null -> {
+                        PageError(
+                            message = seatError,
+                            onRetry = { reservationViewModel.requestSeats(screeningId, force = true) }
+                        )
+                        return@composable
+                    }
+
+                    seats.isEmpty() -> {
+                        PageEmpty(
+                            title = "No seats available",
+                            message = "This screening has no seat map yet."
+                        )
+                        return@composable
+                    }
+                }
+
+                val readyScreening = screening ?: return@composable
+                val readyMovie = movie ?: return@composable
 
                 SeatSelectionScreen(
-                    screening = screening,
-                    movieTitle = movie.title,
-                    seats = reservationViewModel.getSeats(screeningId),
+                    screening = readyScreening,
+                    movieTitle = readyMovie.title,
+                    seats = seats,
                     onReserveClick = { selectedScreeningId, seatLabels, totalPrice ->
 
                         if (!authViewModel.isSignedIn) {
@@ -628,8 +689,16 @@ fun MainScreen(
             }
 
             composable(Route.Reservations.route) {
+                LaunchedEffect(Unit) {
+                    reservationViewModel.requestReservationsIfNeeded()
+                }
+
                 ReservationsScreen(
-                    reservations = reservationViewModel.reservations,
+                    reservations = reservationUiState.reservations,
+                    isLoading = reservationUiState.isInitialLoading,
+                    isRefreshing = reservationUiState.isRefreshing,
+                    errorMessage = reservationUiState.errorMessage,
+                    onRetry = { reservationViewModel.refreshReservations() },
                     onBrowseMovies = {
                         navigateToTopLevel(Route.Movies)
                     },
@@ -649,11 +718,15 @@ fun MainScreen(
             }
 
             composable(Route.Profile.route) {
+                LaunchedEffect(Unit) {
+                    reservationViewModel.requestReservationsIfNeeded()
+                }
+
                 ProfileScreen(
                     username = authViewModel.username,
                     isSignedIn = authViewModel.isSignedIn,
                     isDarkMode = appState.themeMode == AppThemeMode.DARK,
-                    reservations = reservationViewModel.reservations,
+                    reservations = reservationUiState.reservations,
                     onThemeToggle = {
                         appState.toggleTheme()
 
@@ -679,22 +752,28 @@ fun MainScreen(
             composable(Route.Login.route) {
                 LoginScreen(
                     onBack = { navController.popBackStack() },
-                    onLoginSuccess = { email ->
-                        authViewModel.signIn(email)
+                    isSubmitting = authViewModel.isBusy,
+                    errorMessage = authViewModel.errorMessage,
+                    onLoginSuccess = { email, password ->
+                        authViewModel.signIn(
+                            email = email,
+                            password = password
+                        ) {
+                            val continued = continuePendingReservationIfExists(
+                                fallbackRoute = Route.Login.route
+                            )
 
-                        val continued = continuePendingReservationIfExists(
-                            fallbackRoute = Route.Login.route
-                        )
-
-                        if (!continued) {
-                            navController.navigate(Route.Home.route) {
-                                popUpTo(Route.Login.route) {
-                                    inclusive = true
+                            if (!continued) {
+                                navController.navigate(Route.Home.route) {
+                                    popUpTo(Route.Login.route) {
+                                        inclusive = true
+                                    }
                                 }
                             }
                         }
                     },
                     onRegisterClick = {
+                        authViewModel.clearError()
                         navController.navigate(Route.Register.route)
                     }
                 )
@@ -703,27 +782,87 @@ fun MainScreen(
             composable(Route.Register.route) {
                 RegisterScreen(
                     onBack = { navController.popBackStack() },
-                    onRegisterSuccess = { username ->
-                        authViewModel.register(username)
+                    isSubmitting = authViewModel.isBusy,
+                    errorMessage = authViewModel.errorMessage,
+                    onRegisterSuccess = { username, email, password ->
+                        authViewModel.register(
+                            username = username,
+                            email = email,
+                            password = password
+                        ) {
+                            val continued = continuePendingReservationIfExists(
+                                fallbackRoute = Route.Register.route
+                            )
 
-                        val continued = continuePendingReservationIfExists(
-                            fallbackRoute = Route.Register.route
-                        )
-
-                        if (!continued) {
-                            navController.navigate(Route.Home.route) {
-                                popUpTo(Route.Register.route) {
-                                    inclusive = true
+                            if (!continued) {
+                                navController.navigate(Route.Home.route) {
+                                    popUpTo(Route.Register.route) {
+                                        inclusive = true
+                                    }
                                 }
                             }
                         }
                     },
                     onLoginClick = {
+                        authViewModel.clearError()
                         navController.navigate(Route.Login.route)
                     }
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun PageLoading(
+    message: String
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BackgroundDark)
+            .padding(16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        LoadingView(message = message)
+    }
+}
+
+@Composable
+private fun PageError(
+    message: String,
+    onRetry: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BackgroundDark)
+            .padding(16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        ErrorView(
+            message = message,
+            onRetry = onRetry
+        )
+    }
+}
+
+@Composable
+private fun PageEmpty(
+    title: String,
+    message: String
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BackgroundDark)
+            .padding(16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        EmptyView(
+            title = title,
+            message = message
+        )
     }
 }
 

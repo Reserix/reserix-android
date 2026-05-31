@@ -452,11 +452,11 @@ fun AuthBottomLink(
                 .clip(RoundedCornerShape(999.dp))
                 .clickable(onClick = onClick)
                 .padding(horizontal = 6.dp, vertical = 6.dp),
-            text = actionText,
-            color = PrimaryBlue,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.ExtraBold
-        )
+                text = actionText,
+                color = PrimaryBlue,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.ExtraBold
+            )
     }
 }
 
@@ -498,6 +498,27 @@ fun PasswordStrengthMeter(password: String) {
             },
             color = TextMutedDark,
             style = MaterialTheme.typography.labelSmall
+        )
+    }
+}
+
+@Composable
+fun AuthErrorBanner(
+    message: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = ErrorRed.copy(alpha = 0.10f),
+        border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.30f))
+    ) {
+        Text(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+            text = message,
+            color = ErrorRed,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold
         )
     }
 }

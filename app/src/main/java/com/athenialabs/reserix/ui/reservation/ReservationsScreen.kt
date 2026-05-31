@@ -52,12 +52,18 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.athenialabs.reserix.core.design.EmptyView
+import com.athenialabs.reserix.core.design.ErrorView
+import com.athenialabs.reserix.core.design.LoadingView
 import com.athenialabs.reserix.domain.model.Reservation
 import com.athenialabs.reserix.domain.model.ReservationStatus
 
 @Composable
 fun ReservationsScreen(
     reservations: List<Reservation>,
+    isLoading: Boolean = false,
+    isRefreshing: Boolean = false,
+    errorMessage: String? = null,
+    onRetry: () -> Unit = {},
     onBrowseMovies: () -> Unit,
     onViewTicket: (Reservation) -> Unit
 ) {
@@ -65,6 +71,23 @@ fun ReservationsScreen(
 
     val shownReservations = reservations.filter { reservation ->
         selectedFilter.status == null || reservation.status == selectedFilter.status
+    }
+
+    if (reservations.isEmpty() && isLoading) {
+        ReservationsStateShell {
+            LoadingView(message = "Loading tickets...")
+        }
+        return
+    }
+
+    if (reservations.isEmpty() && errorMessage != null) {
+        ReservationsStateShell {
+            ErrorView(
+                message = errorMessage,
+                onRetry = onRetry
+            )
+        }
+        return
     }
 
     Box(
@@ -96,6 +119,12 @@ fun ReservationsScreen(
                     reservations = reservations,
                     onBrowseMovies = onBrowseMovies
                 )
+            }
+
+            if (isRefreshing) {
+                item {
+                    RefreshingReservationsNotice()
+                }
             }
 
             item {
@@ -136,6 +165,39 @@ fun ReservationsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ReservationsStateShell(
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF07090F))
+            .padding(16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun RefreshingReservationsNotice() {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xFF111827),
+        border = BorderStroke(1.dp, Color(0x3333E6FF))
+    ) {
+        Text(
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+            text = "Updating tickets...",
+            color = Color(0xFF8C9BB5),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold
+        )
     }
 }
 

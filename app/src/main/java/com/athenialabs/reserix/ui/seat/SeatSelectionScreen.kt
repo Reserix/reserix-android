@@ -400,8 +400,8 @@ private fun SeatMapCard(
             val gapCount = (maxSeatCount - 1).coerceAtLeast(0)
             val aisleCount = if (maxSeatCount >= 8) 2 else if (maxSeatCount >= 4) 1 else 0
             val reservedWidth = (labelWidth + labelWidth) +
-                    (seatGap * gapCount.toFloat()) +
-                    (aisleGap * aisleCount.toFloat())
+                (seatGap * gapCount.toFloat()) +
+                (aisleGap * aisleCount.toFloat())
             val availableSeatWidth = maxWidth - reservedWidth
             val seatSize = if (maxSeatCount == 0) {
                 24.dp

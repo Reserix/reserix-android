@@ -1,13 +1,19 @@
 package com.athenialabs.reserix.domain.repository
 
-import androidx.compose.runtime.snapshots.SnapshotStateList
 import com.athenialabs.reserix.domain.model.Reservation
+import com.athenialabs.reserix.domain.model.ReservationDraft
+import com.athenialabs.reserix.domain.model.ReservationStatus
 
 interface ReservationRepository {
 
-    val reservations: SnapshotStateList<Reservation>
+    fun getReservations(): List<Reservation>
 
     fun addReservation(
         reservation: Reservation
     )
+
+    fun createReservation(
+        draft: ReservationDraft,
+        status: ReservationStatus
+    ): Reservation
 }
