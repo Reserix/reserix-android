@@ -53,6 +53,8 @@ import com.athenialabs.reserix.core.design.EmptyView
 import com.athenialabs.reserix.core.design.ReserixPrimaryButton
 import com.athenialabs.reserix.domain.model.Movie
 import com.athenialabs.reserix.domain.model.Screening
+import com.athenialabs.reserix.domain.model.SeatType
+import com.athenialabs.reserix.domain.model.priceFor
 import com.athenialabs.reserix.ui.movies.component.StickyBookingBar
 import com.athenialabs.reserix.ui.theme.BackgroundDark
 import com.athenialabs.reserix.ui.theme.BorderDark
@@ -142,7 +144,7 @@ fun MovieDetailScreen(
                     DetailContentPadding {
                         EmptyView(
                             title = "No screenings available",
-                            message = "This movie does not have active mock screenings yet."
+                            message = "This movie does not have active screenings yet."
                         )
                     }
                 }
@@ -586,9 +588,9 @@ private fun ScreeningCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                PricePill("Std", screening.minPrice)
-                PricePill("Prm", screening.minPrice + 4)
-                PricePill("VIP", screening.minPrice + 8)
+                PricePill("Std", screening.priceFor(SeatType.STANDARD))
+                PricePill("Prm", screening.priceFor(SeatType.PREMIUM))
+                PricePill("VIP", screening.priceFor(SeatType.VIP))
                 Spacer(modifier = Modifier.weight(1f))
             }
 

@@ -1,6 +1,7 @@
 package com.athenialabs.reserix.data.remote.mapper
 
 import android.util.Base64
+import com.athenialabs.reserix.core.config.AppEnvironment
 import com.athenialabs.reserix.data.remote.dto.LoginResponseDto
 import com.athenialabs.reserix.data.remote.dto.MovieDto
 import com.athenialabs.reserix.data.remote.dto.RegisterResponseDto
@@ -27,11 +28,11 @@ import com.google.gson.reflect.TypeToken
 import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.math.abs
 
 @Singleton
 class RemoteMappers @Inject constructor(
-    private val gson: Gson
+    private val gson: Gson,
+    private val environment: AppEnvironment
 ) {
     private val movieListType = object : TypeToken<List<MovieDto>>() {}.type
     private val screeningListType = object : TypeToken<List<ScreeningDto>>() {}.type
@@ -57,41 +58,17 @@ class RemoteMappers @Inject constructor(
         return listOfDtos(element, roomListType, "rooms")
     }
 
-    fun screeningList(
-        element: JsonElement,
-        movies: List<Movie>,
-        theaters: List<TheaterDto>,
-        rooms: List<RoomDto>
-    ): List<Screening> {
+    fun screeningList(element: JsonElement): List<Screening> {
         return listOfDtos<ScreeningDto>(element, screeningListType, "screenings")
-            .map {
-                it.toDomain(
-                    movies = movies,
-                    theaters = theaters,
-                    rooms = rooms
-                )
-            }
+            .map { it.toDomain() }
     }
 
-    fun screening(
-        element: JsonElement,
-        movies: List<Movie>,
-        theaters: List<TheaterDto>,
-        rooms: List<RoomDto>
-    ): Screening {
-        return dtoObject(element, ScreeningDto::class.java).toDomain(
-            movies = movies,
-            theaters = theaters,
-            rooms = rooms
-        )
+    fun screening(element: JsonElement): Screening {
+        return dtoObject(element, ScreeningDto::class.java).toDomain()
     }
 
     fun seatList(element: JsonElement, screeningId: Long): List<Seat> {
         val remoteSeats = listOfDtos<SeatDto>(element, seatListType, "seats")
-
-        if (remoteSeats.isEmpty()) {
-            return fallbackSeats(screeningId)
-        }
 
         return remoteSeats.mapIndexed { index, dto ->
             dto.toDomain(index = index, screeningId = screeningId)
@@ -140,54 +117,63 @@ class RemoteMappers @Inject constructor(
     }
 
     private fun MovieDto.toDomain(): Movie {
-        val fallbackYear = createdAt?.take(4)?.toIntOrNull() ?: 2026
+        val fallbackYear = releaseDate?.take(4)?.toIntOrNull()
+            ?: createdAt?.take(4)?.toIntOrNull()
+            ?: 2026
+        val resolvedPosterUrl = posterUrl
+            ?: thumbnailUrls.orEmpty().firstOrNull { it.isNotBlank() }
+
         return Movie(
             id = id ?: 0L,
             title = title?.takeIf { it.isNotBlank() } ?: "Untitled Movie",
             description = description?.takeIf { it.isNotBlank() }
                 ?: "No description has been provided for this movie yet.",
             genre = genre.toGenreText(),
-            durationMinutes = durationMinutes ?: 120,
-            rating = rating ?: seededRating(id ?: title.orEmpty()),
-            posterUrl = posterUrl,
+            durationMinutes = durationMinutes ?: 0,
+            rating = rating ?: 0.0,
+            posterUrl = resolvedPosterUrl.toAbsoluteUrl(),
             releaseYear = releaseYear ?: fallbackYear,
-            ageRating = ageRating?.takeIf { it.isNotBlank() } ?: "PG-13",
-            language = language?.takeIf { it.isNotBlank() } ?: "English",
-            director = director?.takeIf { it.isNotBlank() } ?: "Reserix Studios"
+            ageRating = ageRating?.takeIf { it.isNotBlank() }
+                ?: minimumAge?.let { "$it+" }
+                ?: "N/A",
+            language = language?.takeIf { it.isNotBlank() } ?: "Unknown",
+            director = director?.takeIf { it.isNotBlank() } ?: "Unknown"
         )
     }
 
-    private fun ScreeningDto.toDomain(
-        movies: List<Movie>,
-        theaters: List<TheaterDto>,
-        rooms: List<RoomDto>
-    ): Screening {
-        val resolvedMovie = movies.firstOrNull { it.id == movieId }
-        val resolvedTheater = theaters.firstOrNull { it.id == theaterId }
-        val resolvedRoom = rooms.firstOrNull { it.id == roomId }
-        val minimumPrice = priceMin ?: seatPrices?.values?.minOrNull() ?: 12
+    private fun ScreeningDto.toDomain(): Screening {
+        val prices = seatPrices.toSeatPriceMap()
+        val minimumPrice = priceMin
+            ?: prices.values.minOrNull()
+            ?: 0
 
         return Screening(
             id = id ?: 0L,
-            movieId = movieId ?: resolvedMovie?.id ?: 0L,
-            theaterName = theaterName?.takeIf { it.isNotBlank() }
-                ?: resolvedTheater?.name
-                ?: "Reserix Cinema",
-            roomName = roomName?.takeIf { it.isNotBlank() }
-                ?: resolvedRoom?.name
-                ?: "Room 1",
+            movieId = movieId ?: 0L,
+            theaterName = theaterName?.takeIf { it.isNotBlank() } ?: "Unknown theater",
+            roomName = roomName?.takeIf { it.isNotBlank() } ?: "Unknown room",
             startTime = startsAt ?: "TBA",
-            availableSeats = availableSeats ?: ((totalSeats ?: resolvedRoom?.totalSeats ?: 80) * 72 / 100),
-            minPrice = minimumPrice
+            availableSeats = availableSeats ?: totalSeats ?: 0,
+            minPrice = minimumPrice,
+            seatPrices = prices
         )
     }
 
     private fun SeatDto.toDomain(index: Int, screeningId: Long): Seat {
         val resolvedId = id ?: seatId ?: (screeningId * 1000L + index + 1)
         val resolvedLabel = label?.takeIf { it.isNotBlank() } ?: normalizeSeatLabel(index + 1)
-        val rowText = row?.takeIf { it.isNotBlank() }
+        val normalizedRowText = row
+            ?.takeIf { it.isNotBlank() }
+            ?.takeWhile { !it.isDigit() }
+            ?.ifBlank { null }
+        val rowText = rowNumber?.toRowLabel()
+            ?: normalizedRowText
             ?: resolvedLabel.takeWhile { !it.isDigit() }.ifBlank { "A" }
-        val seatNumber = number ?: column ?: resolvedLabel.dropWhile { !it.isDigit() }.toIntOrNull() ?: index + 1
+        val seatNumber = columnNumber
+            ?: number
+            ?: column
+            ?: resolvedLabel.dropWhile { !it.isDigit() }.toIntOrNull()
+            ?: index + 1
         val resolvedType = normalizeSeatType(type)
 
         return Seat(
@@ -195,30 +181,72 @@ class RemoteMappers @Inject constructor(
             row = rowText,
             number = seatNumber,
             type = resolvedType,
-            status = normalizeSeatStatus(status)
+            status = normalizeSeatStatus(status, active)
         )
     }
 
     private fun ReservationDto.toDomain(fallbackDraft: ReservationDraft? = null): Reservation {
-        val resolvedSeats = seats.orEmpty().mapIndexed { index, seat ->
-            seat.label?.takeIf { it.isNotBlank() }
-                ?: "${seat.row ?: "A"}${seat.number ?: seat.column ?: index + 1}"
-        }.ifEmpty {
-            seatLabels.orEmpty()
-        }.ifEmpty {
-            fallbackDraft?.seatLabels.orEmpty()
-        }
+        val resolvedSeats = resolveSeatLabels(fallbackDraft)
 
         return Reservation(
             id = id ?: reservationId ?: System.currentTimeMillis(),
             movieTitle = movieName ?: fallbackDraft?.movieTitle ?: "Movie",
-            theaterName = theaterName ?: fallbackDraft?.theaterName ?: "Reserix Cinema",
-            roomName = roomName ?: fallbackDraft?.roomName ?: "Room 1",
+            theaterName = theaterName ?: fallbackDraft?.theaterName ?: "Unknown theater",
+            roomName = roomName ?: fallbackDraft?.roomName ?: "Unknown room",
             startTime = startTime ?: fallbackDraft?.startTime ?: "TBA",
             seats = resolvedSeats,
             totalPrice = totalPrice ?: fallbackDraft?.totalPrice ?: 0,
             status = normalizeReservationStatus(status)
         )
+    }
+
+    private fun ReservationDto.resolveSeatLabels(
+        fallbackDraft: ReservationDraft?
+    ): List<String> {
+        val explicitLabels = seatLabels.orEmpty()
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+
+        if (explicitLabels.isNotEmpty()) return explicitLabels
+
+        val rawSeats = seats
+        if (rawSeats != null && rawSeats.isJsonArray) {
+            val array = rawSeats.asJsonArray
+            val labels = array.mapIndexedNotNull { index, item ->
+                when {
+                    item.isJsonObject -> {
+                        val seat = runCatching {
+                            gson.fromJson(item, SeatDto::class.java)
+                        }.getOrNull()
+                        seat?.toSeatLabel(index)
+                    }
+                    item.isJsonPrimitive -> {
+                        val value = item.asJsonPrimitive
+                        when {
+                            value.isString -> value.asString.takeIf { it.isNotBlank() }
+                            value.isNumber -> null
+                            else -> null
+                        }
+                    }
+                    else -> null
+                }
+            }
+
+            if (labels.isNotEmpty()) return labels
+        }
+
+        return fallbackDraft?.seatLabels.orEmpty()
+    }
+
+    private fun SeatDto.toSeatLabel(index: Int): String {
+        val directLabel = label?.takeIf { it.isNotBlank() }
+        if (!directLabel.isNullOrBlank()) return directLabel
+
+        val rowText = rowNumber?.toRowLabel()
+            ?: row?.takeIf { it.isNotBlank() }?.takeWhile { !it.isDigit() }?.ifBlank { null }
+            ?: normalizeSeatLabel(index + 1).takeWhile { !it.isDigit() }.ifBlank { "A" }
+        val seatNumber = columnNumber ?: number ?: column ?: index + 1
+        return "$rowText$seatNumber"
     }
 
     private fun <T> listOfDtos(
@@ -253,6 +281,8 @@ class RemoteMappers @Inject constructor(
             "results",
             "list",
             "records",
+            "seatsStatus",
+            "seats",
             "data",
             "result",
             "payload",
@@ -291,12 +321,15 @@ class RemoteMappers @Inject constructor(
         }
     }
 
-    private fun normalizeSeatStatus(value: String?): SeatStatus {
+    private fun normalizeSeatStatus(value: String?, active: Boolean? = null): SeatStatus {
+        if (active == false) return SeatStatus.DISABLED
+
         return when (value?.uppercase()) {
             "SELECTED" -> SeatStatus.SELECTED
             "PENDING", "LOCKED", "HELD" -> SeatStatus.PENDING
-            "CONFIRMED", "RELEASED", "BOOKED", "RESERVED", "SOLD" -> SeatStatus.CONFIRMED
-            "DISABLED", "UNAVAILABLE", "BLOCKED" -> SeatStatus.DISABLED
+            "CONFIRMED", "BOOKED", "RESERVED", "SOLD" -> SeatStatus.CONFIRMED
+            "DISABLED", "UNAVAILABLE", "BLOCKED", "INACTIVE" -> SeatStatus.DISABLED
+            "RELEASED", "AVAILABLE", null, "" -> SeatStatus.AVAILABLE
             else -> SeatStatus.AVAILABLE
         }
     }
@@ -318,27 +351,23 @@ class RemoteMappers @Inject constructor(
         }
     }
 
-    private fun fallbackSeats(screeningId: Long): List<Seat> {
-        val rows = listOf("A", "B", "C", "D", "E", "F", "G", "H")
-        return buildList {
-            rows.forEachIndexed { rowIndex, row ->
-                for (number in 1..10) {
-                    add(
-                        Seat(
-                            id = screeningId * 1000L + rowIndex * 10L + number,
-                            row = row,
-                            number = number,
-                            type = when (row) {
-                                "E", "F" -> SeatType.PREMIUM
-                                "G" -> SeatType.VIP
-                                else -> SeatType.STANDARD
-                            },
-                            status = SeatStatus.AVAILABLE
-                        )
-                    )
-                }
-            }
+    private fun Map<String, Int>?.toSeatPriceMap(): Map<SeatType, Int> {
+        if (isNullOrEmpty()) return emptyMap()
+        return mapNotNull { (key, value) ->
+            normalizeSeatType(key) to value
+        }.toMap()
+    }
+
+    private fun Int.toRowLabel(): String? {
+        if (this <= 0) return null
+        var value = this
+        val builder = StringBuilder()
+        while (value > 0) {
+            value--
+            builder.insert(0, ('A'.code + value % 26).toChar())
+            value /= 26
         }
+        return builder.toString()
     }
 
     private fun normalizeSeatLabel(flatIndex: Int): String {
@@ -350,15 +379,21 @@ class RemoteMappers @Inject constructor(
 
     private fun Any?.toGenreText(): String {
         return when (this) {
-            is String -> takeIf { it.isNotBlank() } ?: "Drama"
+            is String -> takeIf { it.isNotBlank() }?.replace(",", " • ") ?: "Drama"
             is List<*> -> filterIsInstance<String>().joinToString(" • ").ifBlank { "Drama" }
             else -> "Drama"
         }
     }
 
-    private fun seededRating(seed: Any): Double {
-        val base = abs(seed.toString().hashCode() % 15) / 10.0
-        return 7.2 + base
+    private fun String?.toAbsoluteUrl(): String? {
+        val raw = this?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        if (raw.startsWith("http://") || raw.startsWith("https://")) return raw
+        val baseUrl = environment.baseUrl.trimEnd('/')
+        return if (raw.startsWith("/")) {
+            "$baseUrl$raw"
+        } else {
+            "$baseUrl/$raw"
+        }
     }
 
     private fun String.toDisplayName(): String {

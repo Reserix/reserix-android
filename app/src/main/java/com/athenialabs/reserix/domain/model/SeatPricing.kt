@@ -8,3 +8,7 @@ fun SeatType.price(): Int {
         SeatType.DISABLED -> 0
     }
 }
+
+fun Screening.priceFor(type: SeatType): Int {
+    return seatPrices[type] ?: type.price()
+}

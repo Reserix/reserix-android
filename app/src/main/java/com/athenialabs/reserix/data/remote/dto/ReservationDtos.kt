@@ -1,5 +1,6 @@
 package com.athenialabs.reserix.data.remote.dto
 
+import com.google.gson.JsonElement
 import com.google.gson.annotations.SerializedName
 
 data class CreateReservationRequestDto(
@@ -20,7 +21,7 @@ data class ReservationDto(
     @SerializedName(value = "startTime", alternate = ["startsAt", "screeningTime", "scheduledAt"])
     val startTime: String? = null,
     val endTime: String? = null,
-    val seats: List<SeatDto>? = null,
+    val seats: JsonElement? = null,
     val seatLabels: List<String>? = null,
     val status: String? = null,
     val totalPrice: Int? = null,

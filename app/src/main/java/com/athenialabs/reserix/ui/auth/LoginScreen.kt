@@ -2,26 +2,18 @@ package com.athenialabs.reserix.ui.auth
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.Mail
 import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.athenialabs.reserix.ui.theme.PrimaryBlue
-import com.athenialabs.reserix.ui.theme.TextSecondaryDark
 
 @Composable
 fun LoginScreen(
@@ -89,23 +81,6 @@ fun LoginScreen(
                 )
             }
 
-            AuthDivider(text = "DEVELOPMENT")
-
-            DemoAccountButton(
-                label = "Continue as User",
-                description = "Use local fallback while API integration is being tested",
-                accent = PrimaryBlue,
-                onClick = { onLoginSuccess("demo.user@reserix.app", "demo1234") }
-            )
-
-            Spacer(modifier = androidx.compose.ui.Modifier.height(2.dp))
-
-            Text(
-                text = "API mode is enabled. If the server rejects login, the message will appear above.",
-                color = TextSecondaryDark,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.Medium
-            )
 
             AuthBottomLink(
                 text = "New here?",

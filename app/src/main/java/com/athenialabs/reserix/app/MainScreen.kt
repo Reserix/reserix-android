@@ -157,6 +157,34 @@ fun MainScreen(
         return true
     }
 
+    fun continueProtectedRouteIfExists(
+        fallbackRoute: String
+    ): Boolean {
+        val pendingRoute = appState.pendingProtectedRoute ?: return false
+        appState.clearPendingProtectedRoute()
+
+        navController.navigate(pendingRoute) {
+            popUpTo(fallbackRoute) {
+                inclusive = true
+            }
+            launchSingleTop = true
+        }
+
+        return true
+    }
+
+    fun continueAfterAuth(fallbackRoute: String): Boolean {
+        return continuePendingReservationIfExists(fallbackRoute) ||
+                continueProtectedRouteIfExists(fallbackRoute)
+    }
+
+    fun navigateToLoginForRoute(route: String) {
+        appState.savePendingProtectedRoute(route)
+        navController.navigate(Route.Login.route) {
+            launchSingleTop = true
+        }
+    }
+
     val bottomItems = listOf(
         Route.Home,
         Route.Movies,
@@ -168,6 +196,11 @@ fun MainScreen(
     val currentRoute = currentBackStackEntry?.destination?.route
 
     fun navigateToTopLevel(route: Route) {
+        if (route == Route.Reservations && !authViewModel.isSignedIn) {
+            navigateToLoginForRoute(Route.Reservations.route)
+            return
+        }
+
         if (currentRoute == route.route) return
 
         if (route == Route.Home) {
@@ -371,7 +404,12 @@ fun MainScreen(
                     movie = movie,
                     screenings = screenings,
                     onSelectSeats = { screeningId ->
-                        navController.navigate(Route.SeatSelection.create(screeningId))
+                        val seatRoute = Route.SeatSelection.create(screeningId)
+                        if (!authViewModel.isSignedIn) {
+                            navigateToLoginForRoute(seatRoute)
+                        } else {
+                            navController.navigate(seatRoute)
+                        }
                     }
                 )
             }
@@ -381,6 +419,14 @@ fun MainScreen(
                     ?.getString("screeningId")
                     ?.toLongOrNull()
                     ?: return@composable
+
+                if (!authViewModel.isSignedIn) {
+                    LaunchedEffect(screeningId) {
+                        navigateToLoginForRoute(Route.SeatSelection.create(screeningId))
+                    }
+                    PageLoading(message = "Sign in required...")
+                    return@composable
+                }
 
                 LaunchedEffect(screeningId) {
                     movieViewModel.requestScreeningById(screeningId)
@@ -464,6 +510,14 @@ fun MainScreen(
             }
 
             composable(Route.ReservationPending.route) { backStackEntry ->
+                if (!authViewModel.isSignedIn) {
+                    LaunchedEffect(Unit) {
+                        navigateToLoginForRoute(currentRoute ?: Route.Reservations.route)
+                    }
+                    PageLoading(message = "Sign in required...")
+                    return@composable
+                }
+
                 val screeningId = backStackEntry.arguments
                     ?.getString("screeningId")
                     ?.toLongOrNull()
@@ -514,6 +568,14 @@ fun MainScreen(
             }
 
             composable(Route.Payment.route) { backStackEntry ->
+                if (!authViewModel.isSignedIn) {
+                    LaunchedEffect(Unit) {
+                        navigateToLoginForRoute(currentRoute ?: Route.Reservations.route)
+                    }
+                    PageLoading(message = "Sign in required...")
+                    return@composable
+                }
+
                 val screeningId = backStackEntry.arguments
                     ?.getString("screeningId")
                     ?.toLongOrNull()
@@ -689,6 +751,14 @@ fun MainScreen(
             }
 
             composable(Route.Reservations.route) {
+                if (!authViewModel.isSignedIn) {
+                    LaunchedEffect(Unit) {
+                        navigateToLoginForRoute(Route.Reservations.route)
+                    }
+                    PageLoading(message = "Sign in required...")
+                    return@composable
+                }
+
                 LaunchedEffect(Unit) {
                     reservationViewModel.requestReservationsIfNeeded()
                 }
@@ -718,12 +788,15 @@ fun MainScreen(
             }
 
             composable(Route.Profile.route) {
-                LaunchedEffect(Unit) {
-                    reservationViewModel.requestReservationsIfNeeded()
+                LaunchedEffect(authViewModel.isSignedIn) {
+                    if (authViewModel.isSignedIn) {
+                        reservationViewModel.requestReservationsIfNeeded()
+                    }
                 }
 
                 ProfileScreen(
                     username = authViewModel.username,
+                    email = authViewModel.email,
                     isSignedIn = authViewModel.isSignedIn,
                     isDarkMode = appState.themeMode == AppThemeMode.DARK,
                     reservations = reservationUiState.reservations,
@@ -745,6 +818,8 @@ fun MainScreen(
                     },
                     onSignOut = {
                         authViewModel.signOut()
+                        reservationViewModel.clearUserData()
+                        appState.clearAuthIntents()
                     }
                 )
             }
@@ -759,7 +834,7 @@ fun MainScreen(
                             email = email,
                             password = password
                         ) {
-                            val continued = continuePendingReservationIfExists(
+                            val continued = continueAfterAuth(
                                 fallbackRoute = Route.Login.route
                             )
 
@@ -790,7 +865,7 @@ fun MainScreen(
                             email = email,
                             password = password
                         ) {
-                            val continued = continuePendingReservationIfExists(
+                            val continued = continueAfterAuth(
                                 fallbackRoute = Route.Register.route
                             )
 

@@ -379,59 +379,6 @@ fun AuthDivider(text: String) {
 }
 
 @Composable
-fun DemoAccountButton(
-    label: String,
-    description: String,
-    accent: Color,
-    onClick: () -> Unit
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(17.dp),
-        color = accent.copy(alpha = 0.07f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.28f))
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(accent.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = label.take(1),
-                    color = accent,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Black
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = label,
-                    color = accent,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    text = description,
-                    color = TextSecondaryDark,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-        }
-    }
-}
-
-@Composable
 fun AuthBottomLink(
     text: String,
     actionText: String,
@@ -491,7 +438,7 @@ fun PasswordStrengthMeter(password: String) {
 
         Text(
             text = when (strength) {
-                0 -> "Use at least 8 characters for the mock account."
+                0 -> "Use at least 8 characters for this account."
                 1 -> "Weak password"
                 2 -> "Good password"
                 else -> "Strong password"

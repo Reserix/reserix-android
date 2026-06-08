@@ -33,6 +33,9 @@ class AuthViewModel @Inject constructor(
     val username: String
         get() = currentUser.username
 
+    val email: String?
+        get() = currentUser.email
+
     val role: String
         get() = currentUser.role.name
 

@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -19,6 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,7 +49,7 @@ import com.athenialabs.reserix.domain.model.Screening
 import com.athenialabs.reserix.domain.model.Seat
 import com.athenialabs.reserix.domain.model.SeatStatus
 import com.athenialabs.reserix.domain.model.SeatType
-import com.athenialabs.reserix.domain.model.price
+import com.athenialabs.reserix.domain.model.priceFor
 import com.athenialabs.reserix.ui.theme.AccentPurple
 import com.athenialabs.reserix.ui.theme.BackgroundDark
 import com.athenialabs.reserix.ui.theme.BorderDark
@@ -87,7 +88,7 @@ fun SeatSelectionScreen(
     }
 
     val totalPrice = selectedSeatModels.sumOf {
-        it.type.price()
+        screening.priceFor(it.type)
     }
 
     val availableCount = seats.count {
@@ -380,7 +381,15 @@ private fun SeatMapCard(
 ) {
     val rows = seats
         .groupBy { it.row }
-        .toSortedMap()
+        .toSortedMap(compareBy { rowLabel -> rowSortKey(rowLabel) })
+    val horizontalScrollState = rememberScrollState()
+    val maxSeatCount = rows.values.maxOfOrNull { it.size } ?: 0
+    val denseLayout = maxSeatCount > 18
+    val seatSize = if (denseLayout) 22.dp else 28.dp
+    val seatGap = if (denseLayout) 3.dp else 5.dp
+    val aisleGap = if (denseLayout) 12.dp else 14.dp
+    val labelWidth = 26.dp
+    val showSeatNumbers = !denseLayout || maxSeatCount <= 30
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -388,45 +397,43 @@ private fun SeatMapCard(
         color = Color(0xCC0D1120),
         border = BorderStroke(1.dp, BorderDark)
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 16.dp)
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            val maxSeatCount = rows.values.maxOfOrNull { it.size } ?: 0
-            val labelWidth = 15.dp
-            val seatGap = 2.dp
-            val aisleGap = 7.dp
-            val gapCount = (maxSeatCount - 1).coerceAtLeast(0)
-            val aisleCount = if (maxSeatCount >= 8) 2 else if (maxSeatCount >= 4) 1 else 0
-            val reservedWidth = (labelWidth + labelWidth) +
-                (seatGap * gapCount.toFloat()) +
-                (aisleGap * aisleCount.toFloat())
-            val availableSeatWidth = maxWidth - reservedWidth
-            val seatSize = if (maxSeatCount == 0) {
-                24.dp
-            } else {
-                (availableSeatWidth / maxSeatCount)
-                    .coerceAtMost(30.dp)
-                    .coerceAtLeast(8.dp)
+            if (denseLayout) {
+                Text(
+                    text = "Swipe horizontally to view all ${maxSeatCount} seats in each row",
+                    color = TextSecondaryDark,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            val showSeatNumbers = seatSize >= 18.dp
 
-            Column(
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(horizontalScrollState),
+                verticalAlignment = Alignment.Top
             ) {
-                rows.forEach { (row, rowSeats) ->
-                    SeatRow(
-                        row = row,
-                        rowSeats = rowSeats.sortedBy { it.number },
-                        selectedSeatIds = selectedSeatIds,
-                        labelWidth = labelWidth,
-                        seatSize = seatSize,
-                        seatGap = seatGap,
-                        aisleGap = aisleGap,
-                        showSeatNumbers = showSeatNumbers,
-                        onSeatClick = onSeatClick
-                    )
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    rows.forEach { (row, rowSeats) ->
+                        SeatRow(
+                            row = row,
+                            rowSeats = rowSeats.sortedBy { it.number },
+                            selectedSeatIds = selectedSeatIds,
+                            labelWidth = labelWidth,
+                            seatSize = seatSize,
+                            seatGap = seatGap,
+                            aisleGap = aisleGap,
+                            showSeatNumbers = showSeatNumbers,
+                            onSeatClick = onSeatClick
+                        )
+                    }
                 }
             }
         }
@@ -449,7 +456,6 @@ private fun SeatRow(
 
     Box(
         modifier = Modifier
-            .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(
                 if (isPremiumRow) {
@@ -476,34 +482,27 @@ private fun SeatRow(
             .padding(vertical = 4.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             RowLabel(row = row, width = labelWidth)
 
-            Row(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                rowSeats.forEachIndexed { index, seat ->
-                    if (index == 3 || index == 7) {
-                        Spacer(modifier = Modifier.width(aisleGap))
-                    }
+            rowSeats.forEachIndexed { index, seat ->
+                if (index > 0 && index % 10 == 0) {
+                    Spacer(modifier = Modifier.width(aisleGap))
+                }
 
-                    SeatBox(
-                        seat = seat,
-                        selected = selectedSeatIds.contains(seat.id),
-                        size = seatSize,
-                        showNumber = showSeatNumbers,
-                        onClick = {
-                            onSeatClick(seat)
-                        }
-                    )
-
-                    if (index != rowSeats.lastIndex) {
-                        Spacer(modifier = Modifier.width(seatGap))
+                SeatBox(
+                    seat = seat,
+                    selected = selectedSeatIds.contains(seat.id),
+                    size = seatSize,
+                    showNumber = showSeatNumbers,
+                    onClick = {
+                        onSeatClick(seat)
                     }
+                )
+
+                if (index != rowSeats.lastIndex) {
+                    Spacer(modifier = Modifier.width(seatGap))
                 }
             }
 
@@ -587,6 +586,12 @@ private fun SeatBox(
                 maxLines = 1
             )
         }
+    }
+}
+
+private fun rowSortKey(row: String): Int {
+    return row.uppercase().fold(0) { acc, char ->
+        if (char in 'A'..'Z') acc * 26 + (char - 'A' + 1) else acc
     }
 }
 

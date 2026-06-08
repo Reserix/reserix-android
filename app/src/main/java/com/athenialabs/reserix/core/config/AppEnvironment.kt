@@ -1,14 +1,12 @@
 package com.athenialabs.reserix.core.config
 
 enum class ApiMode {
-    MOCK,
     REAL
 }
 
 data class AppEnvironment(
-    val apiMode: ApiMode = ApiMode.MOCK,
+    val apiMode: ApiMode = ApiMode.REAL,
     val baseUrl: String = DEFAULT_BASE_URL,
-    val allowMockFallback: Boolean = true,
     val enableNetworkLogging: Boolean = true
 ) {
     companion object {

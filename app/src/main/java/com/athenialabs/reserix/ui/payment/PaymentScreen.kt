@@ -68,7 +68,7 @@ fun PaymentScreen(
     var isProcessing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    fun runAfterDemoProcessing(action: () -> Unit) {
+    fun runAfterPaymentProcessing(action: () -> Unit) {
         if (isProcessing) return
 
         scope.launch {
@@ -116,7 +116,7 @@ fun PaymentScreen(
                     )
 
                     Text(
-                        text = "Review the locked seats and confirm the demo payment.",
+                        text = "Review the locked seats and confirm your payment.",
                         color = Color(0xFF8C9BB5),
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -178,7 +178,7 @@ fun PaymentScreen(
 
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             PaymentMethodRow(
-                                title = "Demo Card",
+                                title = "Card",
                                 subtitle = "•••• 4242 · instant confirmation",
                                 selected = selectedMethod == "Card",
                                 onClick = { selectedMethod = "Card" }
@@ -186,7 +186,7 @@ fun PaymentScreen(
 
                             PaymentMethodRow(
                                 title = "Cinema Wallet",
-                                subtitle = "Mock balance for UI testing",
+                                subtitle = "Saved balance payment",
                                 selected = selectedMethod == "Wallet",
                                 onClick = { selectedMethod = "Wallet" }
                             )
@@ -207,7 +207,7 @@ fun PaymentScreen(
                                 disabledContentColor = Color(0xFF8C9BB5)
                             ),
                             onClick = {
-                                runAfterDemoProcessing(onPaymentSuccess)
+                                runAfterPaymentProcessing(onPaymentSuccess)
                             }
                         ) {
                             if (isProcessing) {
@@ -229,15 +229,6 @@ fun PaymentScreen(
                             )
                         }
 
-                        OutlinedActionButton(
-                            text = "Simulate Failure",
-                            icon = Icons.Rounded.ErrorOutline,
-                            warning = true,
-                            enabled = !isProcessing,
-                            onClick = {
-                                runAfterDemoProcessing(onPaymentFailed)
-                            }
-                        )
 
                         OutlinedActionButton(
                             text = "Cancel Payment",
@@ -335,7 +326,7 @@ private fun PaymentCardPreview(
                 )
 
                 Text(
-                    text = "Demo checkout · no real charge",
+                    text = "Secure checkout",
                     color = Color(0xFF9AA6BA),
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold
@@ -472,7 +463,7 @@ private fun SecurePaymentNotice() {
             )
 
             Text(
-                text = "Secure demo checkout · no real payment is charged",
+                text = "Secure checkout · payment is processed by Reserix",
                 color = Color(0xFF9AA6BA),
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold

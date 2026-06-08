@@ -331,7 +331,7 @@ private fun TicketCard(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    MockQrCode(
+                    TicketQrCode(
                         seed = reservationCode.hashCode()
                     )
 
@@ -457,7 +457,7 @@ private fun TicketDetailItem(
 }
 
 @Composable
-private fun MockQrCode(
+private fun TicketQrCode(
     seed: Int
 ) {
     val filled = rememberQrPattern(seed)

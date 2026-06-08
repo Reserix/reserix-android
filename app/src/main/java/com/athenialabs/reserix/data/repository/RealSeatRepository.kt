@@ -1,6 +1,5 @@
 package com.athenialabs.reserix.data.repository
 
-import com.athenialabs.reserix.core.config.AppEnvironment
 import com.athenialabs.reserix.data.remote.api.ReserixApiService
 import com.athenialabs.reserix.data.remote.core.ApiResultParser
 import com.athenialabs.reserix.data.remote.mapper.RemoteMappers
@@ -15,9 +14,7 @@ private const val SEATS_TTL_MS = 15 * 1000L
 class RealSeatRepository @Inject constructor(
     private val api: ReserixApiService,
     private val parser: ApiResultParser,
-    private val mappers: RemoteMappers,
-    private val environment: AppEnvironment,
-    private val fallbackRepository: MockSeatRepository
+    private val mappers: RemoteMappers
 ) : SeatRepository {
 
     private val localOverrides = mutableMapOf<Long, MutableMap<String, SeatStatus>>()
@@ -33,22 +30,12 @@ class RealSeatRepository @Inject constructor(
         val baseSeats = if (!cachedSeats.isNullOrEmpty() && isFresh(cachedAt, SEATS_TTL_MS)) {
             cachedSeats
         } else {
-            runCatching {
-                mappers.seatList(
-                    element = parser.body(api.getSeats(screeningId)),
-                    screeningId = screeningId
-                )
-            }.getOrElse {
-                if (environment.allowMockFallback) {
-                    cachedSeats ?: fallbackRepository.getSeats(screeningId)
-                } else {
-                    throw it
-                }
-            }.also { seats ->
-                if (seats.isNotEmpty()) {
-                    seatCache[screeningId] = seats
-                    seatCacheAt[screeningId] = System.currentTimeMillis()
-                }
+            mappers.seatList(
+                element = parser.body(api.getSeats(screeningId)),
+                screeningId = screeningId
+            ).also { seats ->
+                seatCache[screeningId] = seats
+                seatCacheAt[screeningId] = System.currentTimeMillis()
             }
         }
 
@@ -63,12 +50,6 @@ class RealSeatRepository @Inject constructor(
         seatLabels: List<String>,
         status: SeatStatus
     ) {
-        fallbackRepository.updateSeatStatus(
-            screeningId = screeningId,
-            seatLabels = seatLabels,
-            status = status
-        )
-
         val overrides = localOverrides.getOrPut(screeningId) {
             mutableMapOf()
         }

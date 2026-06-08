@@ -7,5 +7,6 @@ data class Screening(
     val roomName: String,
     val startTime: String,
     val availableSeats: Int,
-    val minPrice: Int
+    val minPrice: Int,
+    val seatPrices: Map<SeatType, Int> = emptyMap()
 )

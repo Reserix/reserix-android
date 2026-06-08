@@ -54,6 +54,7 @@ import com.athenialabs.reserix.domain.model.ReservationStatus
 @Composable
 fun ProfileScreen(
     username: String,
+    email: String?,
     isSignedIn: Boolean,
     isDarkMode: Boolean,
     reservations: List<Reservation>,
@@ -85,6 +86,7 @@ fun ProfileScreen(
         } else {
             SignedInProfileContent(
                 username = username,
+                email = email,
                 isDarkMode = isDarkMode,
                 reservations = reservations,
                 onThemeToggle = onThemeToggle,
@@ -181,6 +183,7 @@ private fun GuestProfileContent(
 @Composable
 private fun SignedInProfileContent(
     username: String,
+    email: String?,
     isDarkMode: Boolean,
     reservations: List<Reservation>,
     onThemeToggle: () -> Unit,
@@ -202,7 +205,10 @@ private fun SignedInProfileContent(
         }
 
         item {
-            UserHeroCard(username = username)
+            UserHeroCard(
+                username = username,
+                email = email
+            )
         }
 
         item {
@@ -223,7 +229,7 @@ private fun SignedInProfileContent(
                 ProfileActionRow(
                     icon = Icons.Rounded.Security,
                     title = "Privacy & Security",
-                    subtitle = "Demo account protection settings",
+                    subtitle = "Account protection settings",
                     onClick = {}
                 )
 
@@ -264,7 +270,7 @@ private fun SignedInProfileContent(
             ProfileInfoCard(
                 icon = Icons.Rounded.Email,
                 title = "Account",
-                value = "${username.lowercase().replace(" ", ".")}@reserix.demo"
+                value = email?.takeIf { it.isNotBlank() } ?: "No email linked"
             )
         }
 
@@ -306,7 +312,8 @@ private fun SignedInProfileContent(
 
 @Composable
 private fun UserHeroCard(
-    username: String
+    username: String,
+    email: String?
 ) {
     Surface(
         modifier = Modifier
@@ -365,7 +372,7 @@ private fun UserHeroCard(
                 )
 
                 Text(
-                    text = "${username.lowercase().replace(" ", ".")}@reserix.demo",
+                    text = email?.takeIf { it.isNotBlank() } ?: "No email linked",
                     color = Color(0xFF8C9BB5),
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold

@@ -21,6 +21,16 @@ class AppState {
 
     var pendingTotalPrice: Int? by mutableStateOf(null)
 
+    var pendingProtectedRoute: String? by mutableStateOf(null)
+
+    fun savePendingProtectedRoute(route: String) {
+        pendingProtectedRoute = route
+    }
+
+    fun clearPendingProtectedRoute() {
+        pendingProtectedRoute = null
+    }
+
     fun savePendingReservationIntent(
         screeningId: Long,
         seatLabels: String,
@@ -35,5 +45,10 @@ class AppState {
         pendingScreeningId = null
         pendingSeatLabels = null
         pendingTotalPrice = null
+    }
+
+    fun clearAuthIntents() {
+        clearPendingReservationIntent()
+        clearPendingProtectedRoute()
     }
 }

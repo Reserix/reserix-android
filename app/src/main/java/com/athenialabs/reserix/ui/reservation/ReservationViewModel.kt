@@ -49,10 +49,6 @@ class ReservationViewModel @Inject constructor(
     val reservations: List<Reservation>
         get() = uiState.reservations
 
-    init {
-        requestReservationsIfNeeded()
-    }
-
     fun requestReservationsIfNeeded(
         force: Boolean = false
     ) {
@@ -93,6 +89,13 @@ class ReservationViewModel @Inject constructor(
 
     fun refreshReservations() {
         requestReservationsIfNeeded(force = true)
+    }
+
+    fun clearUserData() {
+        currentDraft = null
+        reservationsLoadedAt = 0L
+        reservationsJob?.cancel()
+        uiState = ReservationUiState(isInitialLoading = false)
     }
 
     fun requestSeats(

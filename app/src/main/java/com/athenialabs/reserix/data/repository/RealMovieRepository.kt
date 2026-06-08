@@ -1,10 +1,7 @@
 package com.athenialabs.reserix.data.repository
 
-import com.athenialabs.reserix.core.config.AppEnvironment
 import com.athenialabs.reserix.data.remote.api.ReserixApiService
 import com.athenialabs.reserix.data.remote.core.ApiResultParser
-import com.athenialabs.reserix.data.remote.dto.RoomDto
-import com.athenialabs.reserix.data.remote.dto.TheaterDto
 import com.athenialabs.reserix.data.remote.mapper.RemoteMappers
 import com.athenialabs.reserix.domain.model.Movie
 import com.athenialabs.reserix.domain.model.Screening
@@ -18,9 +15,7 @@ private const val SCREENINGS_TTL_MS = 90 * 1000L
 class RealMovieRepository @Inject constructor(
     private val api: ReserixApiService,
     private val parser: ApiResultParser,
-    private val mappers: RemoteMappers,
-    private val environment: AppEnvironment,
-    private val fallbackRepository: MockMovieRepository
+    private val mappers: RemoteMappers
 ) : MovieRepository {
 
     private var movieCache: List<Movie> = emptyList()
@@ -36,19 +31,12 @@ class RealMovieRepository @Inject constructor(
             return@runBlocking movieCache
         }
 
-        safeRemoteList(
-            remote = {
-                mappers.movieList(parser.body(api.getMovies()))
-            },
-            fallback = {
-                if (movieCache.isNotEmpty()) movieCache else fallbackRepository.getMovies()
-            }
+        mappers.movieList(
+            parser.body(api.getMovies())
         ).also { movies ->
-            if (movies.isNotEmpty()) {
-                movieCache = movies
-                movieCacheAt = System.currentTimeMillis()
-                movies.forEach { movie -> movieDetailCache[movie.id] = movie }
-            }
+            movieCache = movies
+            movieCacheAt = System.currentTimeMillis()
+            movies.forEach { movie -> movieDetailCache[movie.id] = movie }
         }
     }
 
@@ -57,13 +45,8 @@ class RealMovieRepository @Inject constructor(
     ): Movie? = runBlocking {
         movieCache.firstOrNull { it.id == movieId }
             ?: movieDetailCache[movieId]
-            ?: safeRemoteNullable(
-                remote = {
-                    mappers.movie(parser.body(api.getMovieById(movieId)))
-                },
-                fallback = {
-                    fallbackRepository.getMovieById(movieId)
-                }
+            ?: mappers.movie(
+                parser.body(api.getMovieById(movieId))
             )?.also { movie ->
                 movieDetailCache[movie.id] = movie
             }
@@ -72,10 +55,7 @@ class RealMovieRepository @Inject constructor(
     override fun getScreeningsByMovieId(
         movieId: Long
     ): List<Screening> {
-        val screenings = getScreenings().filter { it.movieId == movieId }
-        return screenings.ifEmpty {
-            fallbackRepository.getScreeningsByMovieId(movieId)
-        }
+        return getScreenings().filter { it.movieId == movieId }
     }
 
     override fun getScreeningById(
@@ -83,19 +63,8 @@ class RealMovieRepository @Inject constructor(
     ): Screening? = runBlocking {
         screeningCache.firstOrNull { it.id == screeningId }
             ?: screeningDetailCache[screeningId]
-            ?: safeRemoteNullable(
-                remote = {
-                    val lookups = loadLookups()
-                    mappers.screening(
-                        element = parser.body(api.getScreeningById(screeningId)),
-                        movies = lookups.movies,
-                        theaters = lookups.theaters,
-                        rooms = lookups.rooms
-                    )
-                },
-                fallback = {
-                    fallbackRepository.getScreeningById(screeningId)
-                }
+            ?: mappers.screening(
+                parser.body(api.getScreeningById(screeningId))
             )?.also { screening ->
                 screeningDetailCache[screening.id] = screening
             }
@@ -106,71 +75,12 @@ class RealMovieRepository @Inject constructor(
             return@runBlocking screeningCache
         }
 
-        safeRemoteList(
-            remote = {
-                val lookups = loadLookups()
-                mappers.screeningList(
-                    element = parser.body(api.getScreenings()),
-                    movies = lookups.movies,
-                    theaters = lookups.theaters,
-                    rooms = lookups.rooms
-                )
-            },
-            fallback = {
-                if (screeningCache.isNotEmpty()) screeningCache else emptyList()
-            }
+        mappers.screeningList(
+            parser.body(api.getScreenings())
         ).also { screenings ->
-            if (screenings.isNotEmpty()) {
-                screeningCache = screenings
-                screeningCacheAt = System.currentTimeMillis()
-                screenings.forEach { screening -> screeningDetailCache[screening.id] = screening }
-            }
-        }
-    }
-
-    private suspend fun loadLookups(): ScreeningLookups {
-        val movies = movieCache.ifEmpty {
-            runCatching {
-                mappers.movieList(parser.body(api.getMovies()))
-            }.getOrDefault(fallbackRepository.getMovies())
-        }
-
-        if (movieCache.isEmpty() && movies.isNotEmpty()) {
-            movieCache = movies
-            movieCacheAt = System.currentTimeMillis()
-            movies.forEach { movie -> movieDetailCache[movie.id] = movie }
-        }
-
-        val theaters = runCatching {
-            mappers.theaterList(parser.body(api.getTheaters()))
-        }.getOrDefault(emptyList())
-
-        val rooms = runCatching {
-            mappers.roomList(parser.body(api.getRooms()))
-        }.getOrDefault(emptyList())
-
-        return ScreeningLookups(
-            movies = movies,
-            theaters = theaters,
-            rooms = rooms
-        )
-    }
-
-    private inline fun <T> safeRemoteList(
-        remote: () -> List<T>,
-        fallback: () -> List<T>
-    ): List<T> {
-        return runCatching(remote).getOrElse {
-            if (environment.allowMockFallback) fallback() else throw it
-        }
-    }
-
-    private inline fun <T> safeRemoteNullable(
-        remote: () -> T?,
-        fallback: () -> T?
-    ): T? {
-        return runCatching(remote).getOrElse {
-            if (environment.allowMockFallback) fallback() else throw it
+            screeningCache = screenings
+            screeningCacheAt = System.currentTimeMillis()
+            screenings.forEach { screening -> screeningDetailCache[screening.id] = screening }
         }
     }
 
@@ -180,10 +90,4 @@ class RealMovieRepository @Inject constructor(
     ): Boolean {
         return loadedAt > 0L && System.currentTimeMillis() - loadedAt < ttlMs
     }
-
-    private data class ScreeningLookups(
-        val movies: List<Movie>,
-        val theaters: List<TheaterDto>,
-        val rooms: List<RoomDto>
-    )
 }
